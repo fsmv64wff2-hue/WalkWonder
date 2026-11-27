@@ -46,6 +46,11 @@ const volumeBloccato = location.search.includes("iphone") || (function () {
 // e la musica si bloccava in pausa e tornando alla Home. Lì le barre sono animate
 // senza analizzare la musica (vedi disegna).
 const visualizzatoreVero = !volumeBloccato;
+
+// il numero di versione, scritto in fondo al pannello delle playlist (deve combaciare con sw.js)
+const VERSIONE_APP = "v6";
+document.getElementById("versione").textContent =
+    "WALKWONDER " + VERSIONE_APP + (visualizzatoreVero ? "" : " · modalità iPhone");
 const ombra = new Audio();
 ombra.preload = "auto";
 
@@ -120,7 +125,20 @@ function prossimoBrano() {
     suonaBrano();
 }
 
+let disegnoPartito = false;
+
 function preparaAudio() {
+    // SULL'IPHONE niente studio audio: anche solo il fruscio e il clic, suonati dallo studio,
+    // possono "interrompere" la musica del lettore (iOS gestisce un solo audio alla volta).
+    // Lì facciamo partire solo le barre animate.
+    if (!visualizzatoreVero) {
+        if (!disegnoPartito) {
+            disegnoPartito = true;
+            disegna();
+        }
+        return;
+    }
+
     studio = new AudioContext();
 
     // lo studio ascolta l'OMBRA, non il lettore: il lettore resta libero di suonare in background.
@@ -213,6 +231,9 @@ function creaFruscio() {
 //                  fruscio → filtro → guadagno → casse
 //                                              ↘ analizzatore (così le barre si muovono pure sul fruscio!)
 function suonaRumore(durata, volumeMassimo, frequenzaFiltro) {
+    if (studio === null) {
+        return;                       // niente studio (sull'iPhone): niente fruscio
+    }
     const nastro = studio.createBufferSource();
     nastro.buffer = fruscio;
 

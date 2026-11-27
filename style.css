@@ -386,6 +386,13 @@ h1 {
     cursor: pointer;
 }
 
+.versione {
+    margin-top: 8px;
+    font-size: 10px;
+    text-align: center;
+    color: #636366;
+}
+
 .aggiungi:disabled {
     opacity: 0.5;
 }
