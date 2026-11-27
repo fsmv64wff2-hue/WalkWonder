@@ -526,6 +526,10 @@ h1 {
     gap: 10px;
 }
 
+.fader[hidden] {                      /* sull'iPhone il cursore del volume viene nascosto */
+    display: none;
+}
+
 .icona-volume {
     width: 12px;
     font-size: 16px;

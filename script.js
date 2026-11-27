@@ -28,8 +28,22 @@ let brani = [];
 let indice = 0;
 let studio = null;
 let analizzatore = null;
-let manopolaVolume = null;            // il "dispositivo volume" dello studio (vedi preparaAudio)
 let fruscio = null;
+
+// L'OMBRA: una copia muta della canzone, che serve SOLO al visualizzatore.
+// Perché? Sull'iPhone, se la musica passa dallo studio audio, si ferma appena metti
+// l'app in secondo piano. Allora la musica la suona il lettore normale (che su iPhone
+// continua anche in background), e lo studio "ascolta" questa copia, sincronizzata.
+const ombra = new Audio();
+ombra.preload = "auto";
+
+// Sull'iPhone le pagine web non possono cambiare il volume (si usano i tasti laterali):
+// proviamo a cambiarlo su un lettore di prova; se resta a 1, il volume è bloccato.
+const volumeBloccato = (function () {
+    const prova = new Audio();
+    prova.volume = 0.5;
+    return prova.volume === 1;
+})();
 
 // toglie l'estensione: "Ciao.mp3" -> "Ciao"
 function nomeSenzaEstensione(nomeFile) {
@@ -42,6 +56,7 @@ function caricaBrano() {
         return;                       // playlist vuota: non c'è niente da caricare
     }
     lettore.src = brani[indice].src;
+    ombra.src = brani[indice].src;    // anche la copia per il visualizzatore cambia canzone
     titolo.textContent = brani[indice].nome;
     aggiornaSchermataBlocco();
 }
@@ -61,6 +76,15 @@ function suonaBrano() {
         preparaAudio();               // così il visualizzatore parte anche se premi prima ▶▶ o ◀◀
     }
     svegliaStudio();
+
+    // con l'app in secondo piano (o lo schermo bloccato) niente effetti: la canzone dopo
+    // deve partire SUBITO, altrimenti l'iPhone potrebbe non lasciarla partire
+    if (document.hidden) {
+        clearTimeout(attesaBrano);
+        caricaBrano();
+        lettore.play();
+        return;
+    }
 
     // effetto mangianastri: la canzone si ferma, si sente il fruscio del nastro
     // e le bobine girano veloci; dopo 0,45 secondi parte la nuova canzone
@@ -86,20 +110,28 @@ function prossimoBrano() {
 
 function preparaAudio() {
     studio = new AudioContext();
-    const sorgente = studio.createMediaElementSource(lettore);
+
+    // lo studio ascolta l'OMBRA, non il lettore: il lettore resta libero di suonare in background.
+    //      ombra → analizzatore → silenzio (volume 0) → casse
+    // Il "silenzio" serve perché l'analizzatore lavora solo se è collegato fino alle casse,
+    // ma noi non vogliamo sentire l'ombra (la musica vera la suona già il lettore).
+    const sorgente = studio.createMediaElementSource(ombra);
     analizzatore = studio.createAnalyser();
     analizzatore.fftSize = 256;
-
-    // IL VOLUME: una manopola (GainNode) messa DOPO l'analizzatore.
-    // Sull'iPhone le pagine web non possono cambiare lettore.volume, ma questa manopola sì.
-    // E siccome sta dopo l'analizzatore, le barre restano alte anche a volume basso.
-    //      lettore → analizzatore → manopolaVolume → casse
-    manopolaVolume = studio.createGain();
-    manopolaVolume.gain.value = volume.value;
+    const silenzio = studio.createGain();
+    silenzio.gain.value = 0;
 
     sorgente.connect(analizzatore);
-    analizzatore.connect(manopolaVolume);
-    manopolaVolume.connect(studio.destination);
+    analizzatore.connect(silenzio);
+    silenzio.connect(studio.destination);
+
+    // sull'iPhone ogni lettore va "sbloccato" con un tocco la prima volta: lo facciamo adesso,
+    // visto che preparaAudio parte sempre da un tocco (play, ▶▶, ◀◀ o una playlist)
+    ombra.play().then(function () {
+        if (lettore.paused) {
+            ombra.pause();
+        }
+    }).catch(function () {});
 
     creaFruscio();
     disegna();
@@ -112,6 +144,40 @@ function svegliaStudio() {
         studio.resume();
     }
 }
+
+// ===== L'OMBRA SEGUE IL LETTORE =====
+// Ogni volta che il lettore parte, si ferma o salta, l'ombra fa lo stesso.
+function allineaOmbra() {
+    if (Math.abs(ombra.currentTime - lettore.currentTime) > 0.3) {
+        ombra.currentTime = lettore.currentTime;
+    }
+}
+
+lettore.addEventListener("play", function () {
+    if (studio === null) {
+        return;
+    }
+    allineaOmbra();
+    ombra.play().catch(function () {});
+});
+
+lettore.addEventListener("pause", function () {
+    ombra.pause();
+});
+
+lettore.addEventListener("seeked", allineaOmbra);
+
+// quando torni nell'app dopo averla messa in secondo piano, risvegliamo lo studio
+// e rimettiamo l'ombra al punto giusto, così le barre ripartono a tempo
+document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && studio !== null) {
+        svegliaStudio();
+        allineaOmbra();
+        if (!lettore.paused) {
+            ombra.play().catch(function () {});
+        }
+    }
+});
 
 function creaFruscio() {
     const durata = 0.6;                                   // secondi di fruscio
@@ -128,8 +194,8 @@ function creaFruscio() {
 // Suona un pezzetto del tuo fruscio, passando per altri due dispositivi dello studio:
 //   filtro   = lascia passare solo alcune frequenze (cambia il "colore" del rumore)
 //   guadagno = una manopola del volume che possiamo muovere nel tempo
-//                  fruscio → filtro → guadagno → analizzatore → casse
-// Passa anche dall'analizzatore, così le barre si muovono pure sul fruscio!
+//                  fruscio → filtro → guadagno → casse
+//                                              ↘ analizzatore (così le barre si muovono pure sul fruscio!)
 function suonaRumore(durata, volumeMassimo, frequenzaFiltro) {
     const nastro = studio.createBufferSource();
     nastro.buffer = fruscio;
@@ -143,12 +209,13 @@ function suonaRumore(durata, volumeMassimo, frequenzaFiltro) {
     const guadagno = studio.createGain();
     const adesso = studio.currentTime;
     guadagno.gain.setValueAtTime(0, adesso);
-    guadagno.gain.linearRampToValueAtTime(volumeMassimo, adesso + durata * 0.15);   // il volume generale lo regola già la manopola
+    guadagno.gain.linearRampToValueAtTime(volumeMassimo * volume.value, adesso + durata * 0.15);
     guadagno.gain.linearRampToValueAtTime(0, adesso + durata);
 
     nastro.connect(filtro);
     filtro.connect(guadagno);
-    guadagno.connect(analizzatore);
+    guadagno.connect(studio.destination);   // il fruscio si sente...
+    guadagno.connect(analizzatore);         // ...e muove anche le barre
 
     // parte da un punto a caso del fruscio, così ogni volta suona un po' diverso
     const partenza = Math.random() * Math.max(0, fruscio.duration - durata);
@@ -499,13 +566,14 @@ bottone.addEventListener("click", function () {
     }
 });
 
-// il cursore muove la manopola dello studio (funziona anche sull'iPhone).
-// Se lo studio non esiste ancora, la manopola prenderà il valore del cursore quando nasce.
 volume.addEventListener("input", function () {
-    if (manopolaVolume !== null) {
-        manopolaVolume.gain.value = volume.value;
-    }
+    lettore.volume = volume.value;
 });
+
+// sull'iPhone il cursore non potrebbe funzionare: lo nascondiamo (si usano i tasti laterali)
+if (volumeBloccato) {
+    document.querySelector(".fader").hidden = true;
+}
 
 successivo.addEventListener("click", function () {
     if (brani.length > 0) {
