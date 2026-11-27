@@ -11,7 +11,7 @@
 // versione qui sotto (v1 → v2): così i telefoni scaricano i file nuovi.
 // =========================================================
 
-const VERSIONE = "walkwonder-v1";
+const VERSIONE = "walkwonder-v2";
 
 const FILE_DELL_APP = [
     "./",

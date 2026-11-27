@@ -28,6 +28,7 @@ let brani = [];
 let indice = 0;
 let studio = null;
 let analizzatore = null;
+let manopolaVolume = null;            // il "dispositivo volume" dello studio (vedi preparaAudio)
 let fruscio = null;
 
 // toglie l'estensione: "Ciao.mp3" -> "Ciao"
@@ -59,6 +60,7 @@ function suonaBrano() {
     if (studio === null) {
         preparaAudio();               // così il visualizzatore parte anche se premi prima ▶▶ o ◀◀
     }
+    svegliaStudio();
 
     // effetto mangianastri: la canzone si ferma, si sente il fruscio del nastro
     // e le bobine girano veloci; dopo 0,45 secondi parte la nuova canzone
@@ -88,11 +90,27 @@ function preparaAudio() {
     analizzatore = studio.createAnalyser();
     analizzatore.fftSize = 256;
 
+    // IL VOLUME: una manopola (GainNode) messa DOPO l'analizzatore.
+    // Sull'iPhone le pagine web non possono cambiare lettore.volume, ma questa manopola sì.
+    // E siccome sta dopo l'analizzatore, le barre restano alte anche a volume basso.
+    //      lettore → analizzatore → manopolaVolume → casse
+    manopolaVolume = studio.createGain();
+    manopolaVolume.gain.value = volume.value;
+
     sorgente.connect(analizzatore);
-    analizzatore.connect(studio.destination);
-    
+    analizzatore.connect(manopolaVolume);
+    manopolaVolume.connect(studio.destination);
+
     creaFruscio();
     disegna();
+}
+
+// Sull'iPhone lo studio audio a volte si "addormenta" (ad esempio dopo aver bloccato lo schermo
+// o ricevuto una chiamata): prima di suonare lo risvegliamo.
+function svegliaStudio() {
+    if (studio !== null && studio.state !== "running") {
+        studio.resume();
+    }
 }
 
 function creaFruscio() {
@@ -125,7 +143,7 @@ function suonaRumore(durata, volumeMassimo, frequenzaFiltro) {
     const guadagno = studio.createGain();
     const adesso = studio.currentTime;
     guadagno.gain.setValueAtTime(0, adesso);
-    guadagno.gain.linearRampToValueAtTime(volumeMassimo * lettore.volume, adesso + durata * 0.15);
+    guadagno.gain.linearRampToValueAtTime(volumeMassimo, adesso + durata * 0.15);   // il volume generale lo regola già la manopola
     guadagno.gain.linearRampToValueAtTime(0, adesso + durata);
 
     nastro.connect(filtro);
@@ -459,6 +477,7 @@ bottone.addEventListener("click", function () {
     if (studio === null) {
         preparaAudio();
     }
+    svegliaStudio();
 
     if (lettore.paused) {
         lettore.play();
@@ -467,8 +486,12 @@ bottone.addEventListener("click", function () {
     }
 });
 
+// il cursore muove la manopola dello studio (funziona anche sull'iPhone).
+// Se lo studio non esiste ancora, la manopola prenderà il valore del cursore quando nasce.
 volume.addEventListener("input", function () {
-    lettore.volume = volume.value;
+    if (manopolaVolume !== null) {
+        manopolaVolume.gain.value = volume.value;
+    }
 });
 
 successivo.addEventListener("click", function () {
