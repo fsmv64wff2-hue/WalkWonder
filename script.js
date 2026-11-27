@@ -48,7 +48,7 @@ const volumeBloccato = location.search.includes("iphone") || (function () {
 const visualizzatoreVero = !volumeBloccato;
 
 // il numero di versione, scritto in fondo al pannello delle playlist (deve combaciare con sw.js)
-const VERSIONE_APP = "v6";
+const VERSIONE_APP = "v7";
 document.getElementById("versione").textContent =
     "WALKWONDER " + VERSIONE_APP + (visualizzatoreVero ? "" : " · modalità iPhone");
 const ombra = new Audio();

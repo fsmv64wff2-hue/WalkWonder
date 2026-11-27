@@ -5,7 +5,7 @@
     "lang": "it",
     "start_url": "./",
     "scope": "./",
-    "display": "standalone",
+    "display": "browser",
     "orientation": "portrait",
     "background_color": "#e9e9ec",
     "theme_color": "#e9e9ec",
