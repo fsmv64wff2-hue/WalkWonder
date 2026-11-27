@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="it">
+    <head>
+        <meta charset="UTF-8">
+        <!-- fa vedere la pagina bene anche sul telefono -->
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <!-- il colore della barra del browser sul telefono -->
+        <meta name="theme-color" content="#e9e9ec">
+        <title>WALKWONDER</title>
+        <!-- APP PER IL TELEFONO (tappa 8): la "carta d'identità" dell'app e le icone -->
+        <link rel="manifest" href="manifest.webmanifest">
+        <link rel="icon" href="icone/icona-192.png" type="image/png">
+        <link rel="apple-touch-icon" href="icone/icona-180.png">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-title" content="WALKWONDER">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+        <link rel="stylesheet" href="style.css">
+    </head>
+    <body>
+        <main class="scena">
+            <!-- ===== IL LETTORE: un walkman in alluminio, pulito e minimale ===== -->
+            <div class="radio">
+
+                <!-- lo schermo: qui c'è il tuo codice della tappa 1 -->
+                <section class="schermo">
+                    <div class="stato">
+                        <!-- tocca qui per scegliere una playlist (tappa 6) -->
+                        <button id="scegli-playlist" class="frequenza" aria-label="Scegli playlist" aria-expanded="false">Playlist &#9662;</button>
+                        <p class="on-air">ON AIR</p>
+                    </div>
+                    <!-- id="titolo": servirà al JavaScript per scriverci il nome della canzone -->
+                    <h1 id="titolo">WALKWONDER</h1>
+                    <input type="range" id="avanzamento" min="0" value="0" step="0.1">
+                    <!-- i tempi: a sinistra dove sei arrivato, a destra quanto dura la canzone -->
+                    <div class="tempi">
+                        <span id="tempo-attuale">0:00</span>
+                        <span id="tempo-totale">0:00</span>
+                    </div>
+                    <canvas id="visualizzatore" width="300" height="80"></canvas>
+
+                    <!-- il pannello delle playlist: compare sopra lo schermo quando tocchi "Playlist" -->
+                    <div id="pannello-playlist" class="pannello" hidden>
+                        <div class="pannello-testa">
+                            <span>Le tue playlist</span>
+                            <button id="chiudi-pannello" class="chiudi" aria-label="Chiudi">&#10005;</button>
+                        </div>
+                        <ul id="elenco-playlist" class="elenco"></ul>
+
+                        <!-- creare una playlist: scrivi il nome e scegli le canzoni dal telefono -->
+                        <div class="nuova">
+                            <input id="nome-nuova" type="text" placeholder="Nome nuova playlist" maxlength="40" autocomplete="off" aria-label="Nome della nuova playlist">
+                            <button id="aggiungi-canzoni" class="aggiungi">+ Canzoni</button>
+                            <input id="file-canzoni" type="file" accept="audio/*" multiple hidden>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- la finestrella con la cassetta: le bobine girano quando la musica suona -->
+                <div class="finestra">
+                    <div class="cassetta">
+                        <div class="bobina"></div>
+                        <div class="nastro"></div>
+                        <div class="bobina"></div>
+                    </div>
+                </div>
+
+                <!-- i comandi: qui ci sono i tuoi elementi delle tappe 2 e 3 -->
+                <section class="comandi">
+                    <div class="tasti">
+                        <button id="precedente" class="tasto" aria-label="Brano precedente">&#9664;&#xFE0E;&#9664;&#xFE0E;</button>
+                        <button id="play-pausa" class="tasto grande" aria-label="Play / pausa">&#9654;&#xFE0E;&#10074;&#10074;</button>
+                        <button id="successivo" class="tasto" aria-label="Brano successivo">&#9654;&#xFE0E;&#9654;&#xFE0E;</button>
+                    </div>
+
+                    <div class="fader">
+                        <span class="icona-volume">&minus;</span>
+                        <input type="range" id="volume" min="0" max="1" step="0.01" value="1" aria-label="Volume">
+                        <span class="icona-volume">+</span>
+                    </div>
+
+                    <audio id="lettore"></audio>
+                </section>
+
+                <!-- il nome inciso sul metallo -->
+                <p class="marchio">WALKWONDER</p>
+            </div>
+        </main>
+
+        <script src="archivio.js"></script>
+        <script src="script.js"></script>
+        <script src="effetti.js"></script>
+    </body>
+</html>

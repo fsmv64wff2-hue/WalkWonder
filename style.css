@@ -1,0 +1,556 @@
+/* =========================================================
+   WALKWONDER // un walkman come lo disegnerebbe Apple:
+   alluminio, vetro, pochi dettagli, tutto morbido e pulito
+   ========================================================= */
+
+/* ===== COLORI =====
+   Variabili CSS: si definiscono una volta qui e si riusano con var(--nome).
+   Come le #define del C: cambi il valore qui e cambia ovunque. */
+:root {
+    --testo: #1d1d1f;
+    --testo-secondario: #6e6e73;
+    --rosso: #ff3b30;
+    --vetro: #0b0b0c;
+}
+
+/* ===== PAGINA: sfondo da "foto di prodotto", grigio chiaro e morbido ===== */
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(ellipse at 50% 30%, #ffffff 0%, #ececef 45%, #d4d5da 100%);
+    color: var(--testo);
+    font-family: "Inter", -apple-system, "Segoe UI", sans-serif;
+    text-align: center;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    /* TOUCH: niente zoom con il doppio tocco e niente riquadro grigio quando tocchi qualcosa */
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* perspective = quanto è "profonda" la scena 3D */
+.scena {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 48px 16px;
+    display: flex;
+    justify-content: center;
+    perspective: 1400px;
+}
+
+/* ===== IL CORPO IN ALLUMINIO =====
+   Tre strati di sfondo: un riflesso di luce che segue il mouse,
+   una spazzolatura finissima e il grigio metallico di base.
+   --rx/--ry (inclinazione) e --lx/--ly (riflesso) li cambia effetti.js */
+.radio {
+    --rx: 4deg;
+    --ry: -6deg;
+    --lx: 30%;
+    --ly: 0%;
+    box-sizing: border-box;
+    width: min(100%, 340px);
+    padding: 20px 20px 18px;
+    border-radius: 32px;
+    background:
+        radial-gradient(circle at var(--lx) var(--ly), rgba(255, 255, 255, 0.7), transparent 50%),
+        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.10) 0 1px, rgba(0, 0, 0, 0.015) 1px 2px),
+        linear-gradient(160deg, #f4f4f6, #d6d7db 55%, #c2c4c9);
+    box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.9),    /* bordo lucido in alto (smussatura) */
+        inset 0 -1px 2px rgba(0, 0, 0, 0.12),        /* bordo in ombra in basso */
+        0 0 0 1px rgba(0, 0, 0, 0.06),
+        0 2px 4px rgba(0, 0, 0, 0.08),
+        0 30px 60px rgba(0, 0, 0, 0.22),             /* ombra morbida sul "tavolo" */
+        0 60px 120px rgba(0, 0, 0, 0.12);
+    transform: rotateX(var(--rx)) rotateY(var(--ry));
+    transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+    /* TOUCH: scorrendo con il dito non si seleziona il testo per sbaglio */
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* ===== LO SCHERMO DI VETRO NERO ===== */
+.schermo {
+    position: relative;
+    padding: 14px 16px 18px;
+    border-radius: 18px;
+    background: var(--vetro);
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+        0 1px 0 rgba(255, 255, 255, 0.8);
+    color: #f5f5f7;
+    text-align: left;
+    overflow: hidden;
+}
+
+.schermo::after {                     /* il riflesso diagonale sul vetro */
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(140deg, rgba(255, 255, 255, 0.10), transparent 35%);
+    pointer-events: none;
+}
+
+.stato {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+}
+
+p {
+    margin: 0;
+}
+
+/* il pulsante "Playlist" a pillola sul vetro: toccalo per scegliere una playlist.
+   Alto almeno 32px, così si tocca bene anche con il dito */
+.frequenza {
+    min-height: 32px;
+    max-width: 65%;
+    padding: 6px 12px;
+    border: none;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #e5e5ea;
+    background: rgba(255, 255, 255, 0.12);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;          /* se il nome è lungo, finisce con "..." */
+    transition: background 0.2s, transform 0.12s;
+}
+
+.frequenza:active {
+    transform: scale(0.96);
+}
+
+/* l'effetto "passaggio del mouse" solo dove esiste un mouse (non sui telefoni) */
+@media (hover: hover) {
+    .frequenza:hover {
+        background: rgba(255, 255, 255, 0.2);
+    }
+}
+
+.frequenza:focus-visible {
+    outline: 2px solid #0071e3;
+    outline-offset: 2px;
+}
+
+/* ON AIR: una piccola spia rossa con il puntino, che lampeggia piano */
+.on-air {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--rosso);
+    animation: lampeggia 2s ease-in-out infinite;
+}
+
+.on-air::before {                     /* il puntino rosso */
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--rosso);
+    box-shadow: 0 0 8px var(--rosso);
+}
+
+@keyframes lampeggia {
+    0%   { opacity: 1; }
+    50%  { opacity: 0.25; }
+    100% { opacity: 1; }
+}
+
+/* il titolo: qui comparirà il nome della canzone, quindi
+   se è troppo lungo va a capo invece di uscire dallo schermo */
+h1 {
+    margin: 0 0 4px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+/* i tempi sotto la barra: piccoli e grigi.
+   tabular-nums = tutte le cifre larghe uguali, così i numeri non "ballano" mentre cambiano */
+.tempi {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 2px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #8e8e93;
+    font-variant-numeric: tabular-nums;
+}
+
+/* il visualizzatore: una "tela" larga quanto lo schermo, su cui disegna il JavaScript */
+#visualizzatore {
+    display: block;
+    width: 100%;
+    height: 80px;
+    margin-top: 12px;
+}
+
+/* la barra di avanzamento della canzone, sottile e bianca sul vetro nero.
+   L'altezza di 28px non si vede, ma rende la barra più facile da prendere con il dito */
+#avanzamento {
+    width: 100%;
+    height: 28px;
+    margin: 8px 0 0;
+    accent-color: #f5f5f7;
+    cursor: pointer;
+}
+
+/* TOUCH: su titolo, visualizzatore e cassetta il dito può scorrere in orizzontale
+   (per cambiare brano) senza che il browser sposti la pagina */
+#titolo,
+#visualizzatore,
+.finestra {
+    touch-action: pan-y;
+}
+
+.finestra {
+    cursor: pointer;
+}
+
+/* ===== IL PANNELLO DELLE PLAYLIST =====
+   Copre tutto lo schermo nero, con un vetro scuro sfocato sotto */
+.pannello {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 12px 12px;
+    background: rgba(11, 11, 12, 0.94);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    animation: comparsa 0.22s ease-out;
+}
+
+.pannello[hidden] {                   /* "hidden" deve vincere sul display: flex qui sopra */
+    display: none;
+}
+
+@keyframes comparsa {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: none; }
+}
+
+.pannello-testa {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 4px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #8e8e93;
+}
+
+.chiudi {
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 50%;
+    font-size: 14px;
+    color: #e5e5ea;
+    background: rgba(255, 255, 255, 0.12);
+    cursor: pointer;
+}
+
+/* l'elenco: si può scorrere in verticale se le playlist sono tante */
+.elenco {
+    flex: 1;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-y: auto;
+}
+
+/* una riga dell'elenco: alta 48px, comoda da toccare */
+.elenco button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    text-align: left;
+    color: #f5f5f7;
+    background: transparent;
+    cursor: pointer;
+}
+
+.elenco button:active {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.elenco .attiva {                     /* la playlist che stai ascoltando */
+    background: rgba(255, 255, 255, 0.10);
+}
+
+.elenco .quante {                     /* il numero di brani, piccolo e grigio */
+    flex-shrink: 0;
+    font-size: 12px;
+    color: #8e8e93;
+}
+
+.elenco .vuoto {
+    padding: 12px 10px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: #8e8e93;
+}
+
+/* una riga dell'elenco ha il pulsante della playlist e, accanto, il cestino */
+.elenco li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.elenco li > button:first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+.elenco .nome-playlist {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.elenco .elimina {
+    flex-shrink: 0;
+    justify-content: center;
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+    font-size: 13px;
+    color: #8e8e93;
+}
+
+/* la riga in fondo per creare una playlist nuova */
+.nuova {
+    display: flex;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.nuova input {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 16px;                  /* 16px: sotto questa misura l'iPhone fa lo zoom quando scrivi */
+    color: #f5f5f7;
+    background: rgba(255, 255, 255, 0.10);
+    -webkit-user-select: text;        /* qui invece il testo si deve poter scrivere e selezionare */
+    user-select: text;
+}
+
+.nuova input::placeholder {
+    color: #8e8e93;
+}
+
+.aggiungi {
+    flex-shrink: 0;
+    height: 40px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: #0b0b0c;
+    background: #f5f5f7;
+    cursor: pointer;
+}
+
+.aggiungi:disabled {
+    opacity: 0.5;
+}
+
+.aggiungi:active {
+    transform: scale(0.96);
+}
+
+/* ===== LA FINESTRA CON LA CASSETTA ===== */
+.finestra {
+    margin-top: 16px;
+    padding: 14px;
+    border-radius: 18px;
+    background: linear-gradient(160deg, #3a3a3e, #1c1c1f);
+    box-shadow:
+        inset 0 2px 6px rgba(0, 0, 0, 0.6),
+        0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.cassetta {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 26px;
+    border-radius: 10px;
+    background: linear-gradient(#e9e9ec, #cfd0d4);
+    box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* la striscia di nastro marrone tra le due bobine */
+.nastro {
+    position: absolute;
+    left: 50px;
+    right: 50px;
+    top: 50%;
+    height: 22px;
+    transform: translateY(-50%);
+    border-radius: 4px;
+    background: linear-gradient(#2a1f1a, #4a3326 50%, #2a1f1a);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+/* una bobina: mozzo bianco al centro, raggi fatti con un gradiente
+   "conico" ripetuto, e un anello di nastro avvolto intorno */
+.bobina {
+    position: relative;
+    z-index: 1;
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background:
+        radial-gradient(circle, #fafafa 0 7px, transparent 7.5px),
+        repeating-conic-gradient(#fafafa 0deg 14deg, #2a1f1a 14deg 60deg);
+    box-shadow:
+        0 0 0 6px #3a2a20,            /* il nastro avvolto */
+        0 0 0 7px rgba(0, 0, 0, 0.35),
+        inset 0 0 0 9px #e6e6e9;
+    animation: gira 2.4s linear infinite;
+    animation-play-state: paused;     /* ferme finché la musica non parte */
+}
+
+/* effetti.js aggiunge la classe "suona" alla pagina quando c'è musica */
+.suona .bobina {
+    animation-play-state: running;
+}
+
+/* durante il cambio canzone le bobine girano velocissime, come quando mandi avanti il nastro */
+.riavvolge .bobina {
+    animation-duration: 0.3s;
+    animation-play-state: running;
+}
+
+@keyframes gira {
+    to { transform: rotate(-360deg); }
+}
+
+/* ===== I COMANDI ===== */
+.comandi {
+    margin-top: 20px;
+    display: grid;
+    gap: 16px;
+    justify-items: center;
+}
+
+.tasti {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+
+/* un tasto rotondo in alluminio che si abbassa appena quando lo premi */
+.tasto {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    border: none;
+    font-size: 13px;
+    letter-spacing: -2px;
+    color: var(--testo);
+    background: linear-gradient(160deg, #ffffff, #dfe0e4);
+    box-shadow:
+        inset 0 1px 1px #fff,
+        0 0 0 1px rgba(0, 0, 0, 0.08),
+        0 3px 6px rgba(0, 0, 0, 0.15),
+        0 8px 16px rgba(0, 0, 0, 0.08);
+    cursor: pointer;
+    transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.tasto.grande {
+    width: 74px;
+    height: 74px;
+    font-size: 18px;
+    letter-spacing: 1px;
+}
+
+.tasto:active {
+    transform: scale(0.95);
+    box-shadow:
+        inset 0 1px 3px rgba(0, 0, 0, 0.15),
+        0 0 0 1px rgba(0, 0, 0, 0.08),
+        0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.tasto:focus-visible,
+#volume:focus-visible {
+    outline: 2px solid #0071e3;
+    outline-offset: 3px;
+}
+
+/* ===== VOLUME =====
+   accent-color colora il cursore del browser senza doverlo ridisegnare */
+.fader {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.icona-volume {
+    width: 12px;
+    font-size: 16px;
+    color: var(--testo-secondario);
+}
+
+#volume {
+    flex: 1;
+    height: 32px;                     /* più facile da prendere con il dito */
+    accent-color: var(--testo);
+    cursor: pointer;
+}
+
+/* ===== IL NOME INCISO SUL METALLO ===== */
+.marchio {
+    margin-top: 18px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.4em;
+    color: rgba(0, 0, 0, 0.28);
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);   /* effetto inciso */
+}
+
+/* ===== CHI PREFERISCE MENO MOVIMENTO ===== */
+@media (prefers-reduced-motion: reduce) {
+    .radio { transform: none; }
+    .bobina { animation: none; }
+}
