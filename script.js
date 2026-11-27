@@ -30,20 +30,30 @@ let studio = null;
 let analizzatore = null;
 let fruscio = null;
 
-// L'OMBRA: una copia muta della canzone, che serve SOLO al visualizzatore.
-// Perché? Sull'iPhone, se la musica passa dallo studio audio, si ferma appena metti
-// l'app in secondo piano. Allora la musica la suona il lettore normale (che su iPhone
-// continua anche in background), e lo studio "ascolta" questa copia, sincronizzata.
-const ombra = new Audio();
-ombra.preload = "auto";
-
 // Sull'iPhone le pagine web non possono cambiare il volume (si usano i tasti laterali):
 // proviamo a cambiarlo su un lettore di prova; se resta a 1, il volume è bloccato.
-const volumeBloccato = (function () {
+// Lo usiamo anche per capire se siamo su un iPhone/iPad.
+// (Per provare la "modalità iPhone" sul PC: aggiungi ?iphone all'indirizzo.)
+const volumeBloccato = location.search.includes("iphone") || (function () {
     const prova = new Audio();
     prova.volume = 0.5;
     return prova.volume === 1;
 })();
+
+// L'OMBRA: una copia muta della canzone, che serve SOLO al visualizzatore "vero".
+// La musica la suona sempre il lettore normale; lo studio audio "ascolta" l'ombra, sincronizzata.
+// SULL'IPHONE NIENTE OMBRA: due lettori audio insieme "litigano" (uno ferma l'altro),
+// e la musica si bloccava in pausa e tornando alla Home. Lì le barre sono animate
+// senza analizzare la musica (vedi disegna).
+const visualizzatoreVero = !volumeBloccato;
+const ombra = new Audio();
+ombra.preload = "auto";
+
+// Sull'iPhone (Safari 17 e successivi) diciamo esplicitamente che questa è un'app che
+// SUONA MUSICA: così iOS la tratta come Musica o Spotify e la lascia suonare in background.
+if ("audioSession" in navigator) {
+    navigator.audioSession.type = "playback";
+}
 
 // toglie l'estensione: "Ciao.mp3" -> "Ciao"
 function nomeSenzaEstensione(nomeFile) {
@@ -56,7 +66,9 @@ function caricaBrano() {
         return;                       // playlist vuota: non c'è niente da caricare
     }
     lettore.src = brani[indice].src;
-    ombra.src = brani[indice].src;    // anche la copia per il visualizzatore cambia canzone
+    if (visualizzatoreVero) {
+        ombra.src = brani[indice].src;    // anche la copia per il visualizzatore cambia canzone
+    }
     titolo.textContent = brani[indice].nome;
     aggiornaSchermataBlocco();
 }
@@ -115,23 +127,17 @@ function preparaAudio() {
     //      ombra → analizzatore → silenzio (volume 0) → casse
     // Il "silenzio" serve perché l'analizzatore lavora solo se è collegato fino alle casse,
     // ma noi non vogliamo sentire l'ombra (la musica vera la suona già il lettore).
-    const sorgente = studio.createMediaElementSource(ombra);
     analizzatore = studio.createAnalyser();
     analizzatore.fftSize = 256;
     const silenzio = studio.createGain();
     silenzio.gain.value = 0;
-
-    sorgente.connect(analizzatore);
     analizzatore.connect(silenzio);
     silenzio.connect(studio.destination);
 
-    // sull'iPhone ogni lettore va "sbloccato" con un tocco la prima volta: lo facciamo adesso,
-    // visto che preparaAudio parte sempre da un tocco (play, ▶▶, ◀◀ o una playlist)
-    ombra.play().then(function () {
-        if (lettore.paused) {
-            ombra.pause();
-        }
-    }).catch(function () {});
+    if (visualizzatoreVero) {
+        const sorgente = studio.createMediaElementSource(ombra);
+        sorgente.connect(analizzatore);
+    }
 
     creaFruscio();
     disegna();
@@ -154,7 +160,8 @@ function allineaOmbra() {
 }
 
 lettore.addEventListener("play", function () {
-    if (studio === null) {
+    aggiornaStatoBlocco();
+    if (studio === null || !visualizzatoreVero) {
         return;
     }
     allineaOmbra();
@@ -162,19 +169,28 @@ lettore.addEventListener("play", function () {
 });
 
 lettore.addEventListener("pause", function () {
-    ombra.pause();
+    aggiornaStatoBlocco();
+    if (visualizzatoreVero) {
+        ombra.pause();
+    }
 });
 
-lettore.addEventListener("seeked", allineaOmbra);
+lettore.addEventListener("seeked", function () {
+    if (visualizzatoreVero) {
+        allineaOmbra();
+    }
+});
 
 // quando torni nell'app dopo averla messa in secondo piano, risvegliamo lo studio
 // e rimettiamo l'ombra al punto giusto, così le barre ripartono a tempo
 document.addEventListener("visibilitychange", function () {
     if (!document.hidden && studio !== null) {
         svegliaStudio();
-        allineaOmbra();
-        if (!lettore.paused) {
-            ombra.play().catch(function () {});
+        if (visualizzatoreVero) {
+            allineaOmbra();
+            if (!lettore.paused) {
+                ombra.play().catch(function () {});
+            }
         }
     }
 });
@@ -222,13 +238,40 @@ function suonaRumore(durata, volumeMassimo, frequenzaFiltro) {
     nastro.start(adesso, partenza, durata);
 }
 
+// le "frequenze finte" per l'iPhone: si muovono da sole quando la musica suona
+const datiFinti = new Uint8Array(128);
+let tempoFinto = 0;
+
+function inventaFrequenze() {
+    tempoFinto = tempoFinto + 0.06;
+    for (let i = 0; i < datiFinti.length; i++) {
+        let obiettivo = 0;
+        if (!lettore.paused) {
+            // onde lente diverse per ogni fascia + un po' di caso: sembra musica che pulsa.
+            // I bassi (a sinistra) sono più alti degli acuti, come nella musica vera.
+            const onda = Math.sin(tempoFinto * (1.3 + i * 0.07) + i) * 0.5 + 0.5;
+            const battito = Math.pow(Math.sin(tempoFinto * 4.2) * 0.5 + 0.5, 3);
+            obiettivo = (120 + 100 * onda + 50 * battito + Math.random() * 40) * (1 - i / 160);
+        }
+        // si avvicina piano all'obiettivo, così le barre non scattano
+        datiFinti[i] = datiFinti[i] + (Math.min(255, obiettivo) - datiFinti[i]) * 0.25;
+    }
+    return datiFinti;
+}
+
 function disegna() {
     // 1. richiama questa funzione al prossimo fotogramma (ciclo infinito)
     requestAnimationFrame(disegna);
 
-    // 2. chiedi all'analizzatore i numeri delle frequenze (da 0 a 255)
-    const dati = new Uint8Array(analizzatore.frequencyBinCount);
-    analizzatore.getByteFrequencyData(dati);
+    // 2. chiedi all'analizzatore i numeri delle frequenze (da 0 a 255).
+    //    Sull'iPhone non c'è niente da analizzare (niente ombra): usiamo le frequenze "finte"
+    let dati;
+    if (visualizzatoreVero) {
+        dati = new Uint8Array(analizzatore.frequencyBinCount);
+        analizzatore.getByteFrequencyData(dati);
+    } else {
+        dati = inventaFrequenze();
+    }
 
     // 3. cancella il disegno del fotogramma precedente
     pennello.clearRect(0, 0, canvas.width, canvas.height);
@@ -481,13 +524,29 @@ function aggiornaSchermataBlocco() {
     navigator.mediaSession.metadata = new MediaMetadata({
         title: brani[indice].nome,
         artist: playlist[playlistAttuale] ? playlist[playlistAttuale].nome : "WALKWONDER",
-        album: "WALKWONDER"
+        album: "WALKWONDER",
+        artwork: [{ src: "icone/icona-512.png", sizes: "512x512", type: "image/png" }]
     });
 }
 
+// dice al telefono se stiamo suonando o siamo in pausa (per il tasto giusto sulla schermata di blocco)
+function aggiornaStatoBlocco() {
+    if ("mediaSession" in navigator) {
+        navigator.mediaSession.playbackState = lettore.paused ? "paused" : "playing";
+    }
+}
+
+// I comandi della schermata di blocco fanno ESATTAMENTE quello che dicono:
+// "play" fa partire, "pausa" mette in pausa (prima entrambi "cliccavano" il tasto ▶❚❚,
+// che inverte: se il telefono mandava due comandi di fila, la musica si impallava)
 if ("mediaSession" in navigator) {
-    navigator.mediaSession.setActionHandler("play", function () { bottone.click(); });
-    navigator.mediaSession.setActionHandler("pause", function () { bottone.click(); });
+    navigator.mediaSession.setActionHandler("play", function () {
+        svegliaStudio();
+        lettore.play();
+    });
+    navigator.mediaSession.setActionHandler("pause", function () {
+        lettore.pause();
+    });
     navigator.mediaSession.setActionHandler("nexttrack", function () { successivo.click(); });
     navigator.mediaSession.setActionHandler("previoustrack", function () { precedente.click(); });
 }
