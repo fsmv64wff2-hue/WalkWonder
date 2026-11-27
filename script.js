@@ -453,12 +453,25 @@ fileCanzoni.addEventListener("change", async function () {
     if (fileCanzoni.files.length === 0) {
         return;
     }
+
+    // teniamo solo le canzoni: file con un tipo "audio" oppure con un'estensione audio
+    const canzoni = [...fileCanzoni.files].filter(f => f.type.startsWith("audio/") || estensioniAudio.test(f.name));
+    const scartati = fileCanzoni.files.length - canzoni.length;
+    if (canzoni.length === 0) {
+        alert("Nessuno dei file scelti è una canzone (servono file mp3, m4a, wav...).");
+        fileCanzoni.value = "";
+        return;
+    }
+    if (scartati > 0) {
+        alert(scartati + (scartati === 1 ? " file non era una canzone ed è stato saltato." : " file non erano canzoni e sono stati saltati."));
+    }
+
     const nome = nomeNuova.value.trim() || "Playlist " + (playlist.filter(p => p.salvata).length + 1);
 
     aggiungiCanzoni.disabled = true;
     aggiungiCanzoni.textContent = "Salvo...";
     try {
-        await salvaCanzoni(nome, fileCanzoni.files);
+        await salvaCanzoni(nome, canzoni);
         nomeNuova.value = "";
         await caricaPlaylist(nome);
     } catch (errore) {

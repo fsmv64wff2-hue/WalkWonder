@@ -51,7 +51,9 @@
                         <div class="nuova">
                             <input id="nome-nuova" type="text" placeholder="Nome nuova playlist" maxlength="40" autocomplete="off" aria-label="Nome della nuova playlist">
                             <button id="aggiungi-canzoni" class="aggiungi">+ Canzoni</button>
-                            <input id="file-canzoni" type="file" accept="audio/*" multiple hidden>
+                            <!-- niente "accept": sull'iPhone a volte rendeva grigi anche gli mp3.
+                                 I file che non sono canzoni li scarta il JavaScript -->
+                            <input id="file-canzoni" type="file" multiple hidden>
                         </div>
                     </div>
                 </section>
